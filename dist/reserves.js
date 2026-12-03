@@ -4,7 +4,7 @@ export function checkpointFor(pot,month){
   return [...pot.checkpoints].filter(c=>c.month<=month).sort((a,b)=>b.month.localeCompare(a.month))[0]||null;
 }
 export function reserveSummary(state,month){
-  const pots=(state.pots||[]).map(p=>({...p,checkpoint:checkpointFor(p,month),opening:0,deposits:0,withdrawals:0,balance:0,movements:[]}));
+  const pots=(state.pots||[]).map(p=>({...p,checkpoint:checkpointFor(p,month),opening:0,deposits:0,withdrawals:0,interest:0,balance:0,movements:[]}));
   const eligible=pots.filter(p=>p.checkpoint),first=eligible.map(p=>p.checkpoint.month).sort()[0];
   if(first){
     for(const p of eligible)p.balance=p.checkpoint.balance;
@@ -20,6 +20,17 @@ export function reserveSummary(state,month){
           p.movements.push(i);
           if(delta>=0)p.deposits+=delta;
           else p.withdrawals-=delta;
+        }
+      }
+      // Ab 3.8: Zinsgutschriften gelten zum Ende ihres Monats, nie vor dem Stand des Topfs und nicht im Monatsbudget.
+      for(const p of eligible){
+        if(m<p.checkpoint.month)continue;
+        for(const c of p.credits||[])if(c.month===m){
+          p.balance+=c.amount;
+          if(m===month){
+            p.interest+=c.amount;
+            p.deposits+=c.amount;
+          }
         }
       }
     }

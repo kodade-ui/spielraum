@@ -6,6 +6,7 @@ import {reserveSummary} from './reserves.js';
 import {goalProgress,monthsBetween,potRate,planRate,applyRate,addDeposit,ensureGoalPot,createGoal,saveGoal,withoutRates,rateMonths,skipRate,resumeRate} from './goals.js';
 import {reconcileMonth} from './reconciliation.js';
 import {sinkingCandidates,sinkingOptions,applySinking,sinkingStatus} from './sinking.js';
+import {interestFor,pendingInterest,bookPending,saveInterest,clearInterest,parseRate,rateText,PRESETS} from './interest.js';
 
 export function createSavingsUI(ctx){
   const {esc,icon}=ctx;
@@ -100,6 +101,32 @@ export function createSavingsUI(ctx){
   }
   const addLine=(action,label)=>`<button class="add-line" data-action="${action}">${icon('plus')}${label}</button>`;
 
+  // Ab 3.8: Zinsen auf gewählte Rücklagen. Die App schlägt vor, gebucht wird nur per Tipp.
+  function interestNotice(){
+    const p=pendingInterest(S());
+    if(!p.months.length)return '';
+    const what=p.months.length===1?'für '+monthName(p.months[0].month):'für '+p.months.length+' Monate';
+    return `<div class="notice due"><span>Zinsen ${esc(what)}: ${euro(p.total)}. Schon auf dem Konto?</span><button class="textbtn" data-action="int-book">Gutschreiben</button></div>`;
+  }
+  function interestRow(s){
+    if(!s.pots.length)return '';
+    const c=S().settings.interest;
+    if(!c)return `<button class="sv-hint" data-action="int-open">${icon('percent')}<span><b>Zinsen einplanen</b><small>Zinssatz und Rücklagen wählen. Die App rechnet vor, Du schreibst gut, wenn die Zinsen da sind.</small></span>${icon('right')}</button>`;
+    const f=interestFor(S(),M()),names=f.pots.length;
+    return `<button class="sv-hint" data-action="int-open">${icon('percent')}<span><b>Zinsen ${esc(rateText(c.rate))} im Jahr</b><small>${names?`auf ${names} ${names===1?'Rücklage':'Rücklagen'}: etwa ${euro(f.total)} im ${esc(monthOnly(M()))}`:'Keine der gewählten Rücklagen ist in diesem Monat schon angelegt.'}${f.pots.length&&f.pots.every(x=>x.booked)?' (gutgeschrieben)':''}</small></span>${icon('right')}</button>`;
+  }
+  function interestDialog(){
+    const c=S().settings.interest,pots=S().pots,revision=S().revision;
+    if(!pots.length)throw Error('Lege zuerst eine Rücklage an, auf die Zinsen gerechnet werden.');
+    const sel=new Set(c?c.potIds:pots.map(p=>p.id)),rate=c?rateText(c.rate).replace(' %',''):'';
+    live={kind:'interest',goalId:'',potId:''};
+    ctx.openDialog('Zinsen auf Rücklagen',`<form id="sv-interest-form" class="sv-form" data-live><label><span>Zinssatz pro Jahr (%)</span><input name="rate" inputmode="decimal" placeholder="z. B. 2,5" value="${esc(rate)}" required autocomplete="off"></label><div class="seg-buttons" role="group" aria-label="Häufige Zinssätze">${PRESETS.map(b=>`<button type="button" data-action="int-preset" data-rate="${esc(rateText(b).replace(' %',''))}">${esc(rateText(b))}</button>`).join('')}</div><fieldset class="choices spaced"><legend>Diese Rücklagen verzinsen</legend>${pots.map(p=>`<label class="choice"><input type="checkbox" name="pot" value="${esc(p.id)}" ${sel.has(p.id)?'checked':''}><span>${esc(p.name)}</span></label>`).join('')}</fieldset><label class="spaced"><span>Zinsen rechnen ab Monat</span><input name="since" type="month" value="${esc(c?.since||currentMonth())}" min="2000-01" max="2100-12" required></label><p class="sv-preview" id="sv-preview" aria-live="polite"></p><p class="helper">Gerechnet wird mit dem Stand zu Monatsanfang plus Deinen Ein- und Auszahlungen im Monat; feste Raten zählen erst ab dem Folgemonat. Die Zinsen schreibst Du per Tipp gut, danach zählen sie zum Topf, nicht zum Monatsbudget.</p>${footer('Speichern')}${c?'<button type="button" class="textbtn danger" data-action="int-off">Zinsen ausschalten</button>':''}</form>`,form=>{
+      if(S().revision!==revision)throw Error('Der Stand hat sich geändert. Bitte erneut öffnen.');
+      const rate=parseRate(field(form,'rate')),ids=new FormData(form).getAll('pot').map(String),since=field(form,'since')||currentMonth();
+      if(ctx.commitUndo(saveInterest(S(),{rate,potIds:ids,since}),'Zinsen '+rateText(rate)+' gespeichert'))close();
+    });
+    preview(document.querySelector('#dialog form'));
+  }
   function render(){
     const m=M(),s=reserveSummary(S(),m),t=totals(S(),m),free=freeIn(S(),m);
     const goals=activeGoals(),goalPots=new Set(goals.map(g=>g.potId).filter(Boolean)),rest=s.pots.filter(p=>!goalPots.has(p.id));
@@ -110,9 +137,9 @@ export function createSavingsUI(ctx){
     const shownRest=rest.map(atNow),r=reserves(shownRest),inGoals=s.pots.filter(p=>goalPots.has(p.id)).reduce((n,p)=>n+atNow(p).balance,0);
     const nowNote=rest.length||goals.length?`<p class="sv-info">${icon('info')}<span>${esc(whenLabel())}: nach der Überweisung Ende ${esc(monthOnly(shiftMonth(m,-1)))}, dazu was Du zwischendurch ein- oder auszahlst. ${esc(endLabel())}: dazu die festen Sparraten des ${esc(monthOnly(m))}, die Ende ${esc(monthOnly(m))} vom neuen Gehalt abgehen.</span></p>`:'';
     const goalsHTML=`<section class="sv-group sv-goals"><header class="group-head"><h2>Ziele</h2>${goals.length?`<span>${whole(goals.reduce((n,g)=>n+g.price,0))}</span>`:''}</header><div class="tiles">${goals.map(g=>goalTile(g,atNow(s.pots.find(p=>p.id===g.potId)))).join('')}</div>${addLine('goal-new','Neues Ziel')}</section>`;
-    return `${unlinked.length?`<div class="notice"><span>${euro(unlinked.reduce((n,i)=>n+i.monthlyAmount,0))} Sparen ohne Topf: im Budget reserviert, aber keinem Topf zugeordnet.</span><button class="textbtn" data-action="pot-link">Zuordnen</button></div>`:''}
+    return `${interestNotice()}${unlinked.length?`<div class="notice"><span>${euro(unlinked.reduce((n,i)=>n+i.monthlyAmount,0))} Sparen ohne Topf: im Budget reserviert, aber keinem Topf zugeordnet.</span><button class="textbtn" data-action="pot-link">Zuordnen</button></div>`:''}
 ${empty?'<p class="sv-intro">Eine Rücklage ist Geld mit Zweck, etwa ein Notgroschen. Ein Ziel ist etwas, das Du Dir leisten willst. Du sparst mit fester Monatsrate oder zahlst ein, wann es passt.</p>':''}
-<section class="sv-group sv-reserves"><header class="group-head"><h2>Rücklagen</h2></header>${r.html}${nowNote}${addLine('pot-new','Neue Rücklage')}${hint}</section>
+<section class="sv-group sv-reserves"><header class="group-head"><h2>Rücklagen</h2></header>${r.html}${nowNote}${addLine('pot-new','Neue Rücklage')}${hint}${interestRow(s)}</section>
 ${goalsHTML}
 <p class="sv-foot">${inGoals?`In Zielen ${esc(whenLabel())}: ${euro(inGoals)} · `:''}${t.saving?`${euro(t.saving)} Sparraten im ${esc(monthOnly(m))}-Budget · `:''}${euro(free)} im ${esc(monthOnly(m))} frei</p>
 ${done.length?`<details class="journal"><summary>Erreichte Ziele <span>${done.length}</span></summary><ul class="rows">${done.map(g=>`<li class="row is-plain"><button class="row-main" data-action="goal-edit" data-id="${g.id}"><span class="row-title">${esc(g.title)}</span><span class="row-sub">${euro(g.price)}</span></button><button class="textbtn" data-action="goal-reopen" data-id="${g.id}">Wieder öffnen</button></li>`).join('')}</ul></details>`:''}`;
@@ -124,7 +151,7 @@ ${done.length?`<details class="journal"><summary>Erreichte Ziele <span>${done.le
     if(!p||!raw)return '';
     const future=S().items.filter(i=>i.potId===id&&i.start>m).sort((a,b)=>a.start.localeCompare(b.start));
     const mv=i=>i.type==='saving'?'Einzahlung':'Entnahme';
-    return `<details class="sheet-more"><summary>Verlauf und Bestände</summary><div class="figures four"><div><span>Anfang</span><b>${euro(p.opening)}</b></div><div><span>Ein</span><b>${p.deposits?'+':''}${euro(p.deposits)}</b></div><div><span>Aus</span><b>${p.withdrawals?'−':''}${euro(p.withdrawals)}</b></div><div><span>Ende</span><b class="${p.balance<0?'is-negative':''}">${euro(p.balance)}</b></div></div><h3 class="sheet-h">Im ${esc(monthName(m))}</h3>${p.movements.length?`<ul class="rows compact">${p.movements.map(i=>`<li class="row is-plain"><button class="row-main" data-action="edit-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span><span class="row-sub">${mv(i)}</span></button><span class="row-amount">${i.type==='saving'?'+':'−'}${euro(i.monthlyAmount)}</span></li>`).join('')}</ul>`:'<p class="helper">Keine Bewegung in diesem Monat.</p>'}${future.length?`<h3 class="sheet-h">Später</h3><ul class="rows compact">${future.map(i=>`<li class="row is-plain"><button class="row-main" data-action="edit-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span><span class="row-sub">${mv(i)} ab ${esc(short(i.start))}</span></button><span class="row-amount">${i.type==='saving'?'+':'−'}${euro(i.amount)}</span></li>`).join('')}</ul>`:''}<h3 class="sheet-h">Eingetragene Bestände</h3><ul class="rows compact">${[...raw.checkpoints].sort((a,b)=>b.month.localeCompare(a.month)).map(c=>`<li class="row is-plain"><span class="row-main"><span class="row-title">Anfang ${esc(monthName(c.month))}</span></span><span class="row-amount">${euro(c.balance)}</span>${raw.checkpoints.length>1?`<button class="iconbtn" data-action="pot-remove-checkpoint" data-id="${id}" data-month="${c.month}" aria-label="Bestand Anfang ${esc(monthName(c.month))} entfernen">${icon('trash')}</button>`:''}</li>`).join('')}</ul></details>`;
+    return `<details class="sheet-more"><summary>Verlauf und Bestände</summary><div class="figures four"><div><span>Anfang</span><b>${euro(p.opening)}</b></div><div><span>Ein</span><b>${p.deposits?'+':''}${euro(p.deposits)}</b></div><div><span>Aus</span><b>${p.withdrawals?'−':''}${euro(p.withdrawals)}</b></div><div><span>Ende</span><b class="${p.balance<0?'is-negative':''}">${euro(p.balance)}</b></div></div><h3 class="sheet-h">Im ${esc(monthName(m))}</h3>${p.interest?`<ul class="rows compact"><li class="row is-plain"><span class="row-main"><span class="row-title">Zinsen</span><span class="row-sub">gutgeschrieben</span></span><span class="row-amount">+${euro(p.interest)}</span></li></ul>`:''}${p.movements.length?`<ul class="rows compact">${p.movements.map(i=>`<li class="row is-plain"><button class="row-main" data-action="edit-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span><span class="row-sub">${mv(i)}</span></button><span class="row-amount">${i.type==='saving'?'+':'−'}${euro(i.monthlyAmount)}</span></li>`).join('')}</ul>`:p.interest?'':'<p class="helper">Keine Bewegung in diesem Monat.</p>'}${future.length?`<h3 class="sheet-h">Später</h3><ul class="rows compact">${future.map(i=>`<li class="row is-plain"><button class="row-main" data-action="edit-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span><span class="row-sub">${mv(i)} ab ${esc(short(i.start))}</span></button><span class="row-amount">${i.type==='saving'?'+':'−'}${euro(i.amount)}</span></li>`).join('')}</ul>`:''}<h3 class="sheet-h">Eingetragene Bestände</h3><ul class="rows compact">${[...raw.checkpoints].sort((a,b)=>b.month.localeCompare(a.month)).map(c=>`<li class="row is-plain"><span class="row-main"><span class="row-title">Anfang ${esc(monthName(c.month))}</span></span><span class="row-amount">${euro(c.balance)}</span>${raw.checkpoints.length>1?`<button class="iconbtn" data-action="pot-remove-checkpoint" data-id="${id}" data-month="${c.month}" aria-label="Bestand Anfang ${esc(monthName(c.month))} entfernen">${icon('trash')}</button>`:''}</li>`).join('')}</ul></details>`;
   }
   const rateLine=r=>r?`Feste Rate: <b>${whole(r.amount)}</b> im Monat${r.running?'':' ab '+esc(short(r.start))}${r.end?' bis '+esc(short(r.end)):''}.${r.skipped?` Ende ${esc(monthOnly(M()))} ausgesetzt.`:''}`:'';
 
@@ -251,6 +278,22 @@ ${done.length?`<details class="journal"><summary>Erreichte Ziele <span>${done.le
     const out=document.querySelector('#sv-preview');
     if(!form||!out)return;
     if(live.kind==='skip'){skipPreview(form);return}
+    if(live.kind==='interest'){
+      let rate;
+      try{
+        rate=parseRate(field(form,'rate'));
+      }catch(e){
+        out.innerHTML=field(form,'rate')?`<span class="is-negative">${esc(e.message)}</span>`:'';
+        return;
+      }
+      const ids=new FormData(form).getAll('pot').map(String);
+      if(!ids.length){out.innerHTML='<span class="is-negative">Bitte mindestens eine Rücklage wählen.</span>';return}
+      const tmp=structuredClone(S());
+      tmp.settings.interest={rate,potIds:ids,since:M()};
+      const f=interestFor(tmp,M());
+      out.innerHTML=f.pots.length?`Auf ${euro(f.pots.reduce((n,x)=>n+x.basis,0))} ergibt das etwa <b>${euro(f.total)}</b> Zinsen im ${esc(monthName(M()))}.`:'Keine der gewählten Rücklagen ist in diesem Monat schon angelegt.';
+      return;
+    }
     if(live.kind==='deposit'){
       const amount=readMoney(field(form,'amount')),month=field(form,'month');
       if(!validMonth(month)||Number.isNaN(amount)){out.innerHTML='';return}
@@ -379,6 +422,20 @@ ${done.length?`<details class="journal"><summary>Erreichte Ziele <span>${done.le
     'sinking-open':sinkingList,
     'sinking-start':sinkingStart,
     'sv-skip':skipDialog,
+    'int-open':interestDialog,
+    'int-preset':el=>{
+      const input=document.querySelector('#sv-interest-form [name="rate"]');
+      if(input)input.value=el.dataset.rate;
+      preview(document.querySelector('#dialog form'));
+    },
+    'int-book':()=>{
+      const r=bookPending(S());
+      if(!r.months)throw Error('Es gibt nichts gutzuschreiben.');
+      ctx.commitUndo(r.state,'Zinsen '+euro(r.amount)+' gutgeschrieben');
+    },
+    'int-off':()=>{
+      if(ctx.commitUndo(clearInterest(S()),'Zinsen ausgeschaltet. Bereits gutgeschriebene bleiben.'))close();
+    },
     'sv-resume':el=>{const {pot,month}=el.dataset;if(ctx.commitUndo(resumeRate(S(),pot,month),`Rate für ${monthName(shiftMonth(month,1))} läuft wieder`))close()},
     'sinking-dismiss':sinkingDismiss
   };

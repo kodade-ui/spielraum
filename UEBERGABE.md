@@ -1,5 +1,5 @@
 # Übergabe: Spielraum (private Budget-PWA)
-Stand: 3. Dezember 2026 · App-Version 3.7 · Service-Worker-Cache v3-15
+Stand: 3. Dezember 2026 · App-Version 3.8 · Service-Worker-Cache v3-16
 
 ## Ziel
 Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nutzer, nichts unbeauftragt beginnen.
@@ -9,6 +9,7 @@ Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nu
 - 3.5.5/3.5.6: Zeitmodell Gehalt/Sparraten korrigiert, Raten werden nach Budget-Monat gewählt
 - 3.6: Ausgaben in Budgets optional benennen
 - 3.7: Backup über Teilen-Menü, Namensvorschläge mit Budget-Vorwahl, „Wofür im …“ je Budget, Kontostand-Abgleich, Rate einen Monat aussetzen, Hinweis „Fällig“ mit Ein-Tipp-Abhaken
+- 3.8: Einzelposten einer Rechnung, Zinsen auf Rücklagen (Anzeige + Ein-Tipp-Gutschrift), Bereich Jahr entfernt (nur noch Monat · Sparen), Plus-Taste oben im Monat, warmes Design, Seitenleiste ab 900 px, Firefox-Hilfen; Produkttest in `docs/PRODUKTTEST-3.8.md`
 - Details je Version: `docs/AENDERUNGEN-<Version>.md`
 
 ## Entscheidungen und Konventionen
@@ -20,7 +21,8 @@ Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nu
 
 ## Offen
 - Nutzer soll „Backup speichern“ einmal auf dem Android-Handy testen (Teilen-Menü nur simuliert). Rückmeldung steht aus.
-- Nicht beauftragte Ideen: Geldfluss-Diagramm, Suche über Käufe.
+- Nicht beauftragte Ideen: Geldfluss-Diagramm, Suche über Käufe, Backup-Erinnerung nach 30 Tagen (siehe `docs/PRODUKTTEST-3.8.md`).
+- Nicht getestet: echtes Firefox (PC/Handy). Daten liegen je Browser getrennt, Wechsel nur per Backup. Live-Sync bewusst nicht gebaut (keine Cloud).
 - Nie reproduziert: „Einzahlung erscheint im Oktober, obwohl ab Dezember geplant“.
 - Optional für den Nutzer: alten Cloudflare-Worker `spielraum-k7…` löschen.
 

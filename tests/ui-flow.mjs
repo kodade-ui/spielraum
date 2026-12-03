@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {KEY,currentMonth,totals} from '../dist/planner.js';
+import {KEY,currentMonth,totals,monthName,shiftMonth} from '../dist/planner.js';
 const listeners={},windowListeners={},elements=new Map(),storage=new Map();let activeForm={data:{}};
 const decode=s=>s.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 function fake(id=''){return {id,open:false,_html:'',textContent:'',classList:{add(){},remove(){},toggle(){}},set innerHTML(value){this._html=value;if(id==='#dialog'){activeForm={data:{},closest:q=>q==='#dialog'?elements.get('#dialog'):null};for(const tag of value.matchAll(/<input\b[^>]*>/g)){const name=tag[0].match(/name="([^"]+)"/)?.[1];if(name)activeForm.data[name]=decode(tag[0].match(/value="([^"]*)"/)?.[1]||'');}for(const block of value.matchAll(/<select\b[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)){const options=[...block[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/g)],option=options.find(o=>/\bselected\b/.test(o[1]))||options[0];activeForm.data[block[1]]=option?.[1].match(/value="([^"]*)"/)?.[1]||'';}for(const block of value.matchAll(/<textarea\b[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/g))activeForm.data[block[1]]=decode(block[2]);}},get innerHTML(){return this._html;},addEventListener(n,f){this[n]=f;},showModal(){this.open=true;},close(){this.open=false;},append(){},setAttribute(){},remove(){},focus(){},click(){}};}
@@ -11,8 +11,10 @@ function submit(data={}){Object.assign(activeForm.data,data);listeners.submit({p
 function input(data){Object.assign(activeForm.data,data);listeners.input({target:{closest:q=>q==='#item-form'?activeForm:null}});}
 const state=()=>JSON.parse(storage.get(KEY));const potRateOf=id=>state().items.filter(i=>i.potId===id&&i.type==='saving'&&i.frequency==='month'&&!i.end).reduce((n,i)=>n+i.amount,0);const page=()=>get('#app').innerHTML;
 await import('../dist/planner-ui.js?test');
+// Springt mit Zurück/Weiter zum laufenden Monat (der Jahr-Bereich, der das früher erledigte, ist seit 3.8 weg).
+async function goCurrent(){const shown=page().match(/aktuell ([^"]+)"/)?.[1];for(let k=-36;k<=36;k++)if(monthName(shiftMonth(currentMonth(),k))===shown){for(let j=0;j<Math.abs(k);j++)await click({action:k<0?'next':'prev'});return}throw Error('Monat nicht gefunden: '+shown)}
 // 3.0: Bereich Monat mit unterer Navigation und Plus-Taste für die Schnellerfassung.
-assert.match(page(),/class="tabbar"/);assert.match(page(),/data-action="quick-add"/);for(const v of ['plan','savings','year'])assert.match(page(),new RegExp('data-view="'+v+'"'));assert.doesNotMatch(page(),/data-view="actuals"/);
+assert.match(page(),/class="tabbar"/);assert.match(page(),/data-action="quick-add"/);for(const v of ['plan','savings'])assert.match(page(),new RegExp('data-view="'+v+'"'));assert.doesNotMatch(page(),/data-view="year"/);assert.doesNotMatch(page(),/class="fab"/);assert.doesNotMatch(page(),/data-view="actuals"/);
 
 
 await click({action:'new-income'});input({title:'Gehalt',amount:'3.000,00'});assert.match(get('#live-projection').innerHTML,/3.000,00/);submit();assert.equal(totals(state(),currentMonth()).income,300000);
@@ -34,7 +36,7 @@ const old=legacyBlank();old.settings.defaultBudget=250000;old.transactions.push(
 await import('../dist/planner-ui.js?migration-test');
 assert.equal(storage.get('spielraum.v1'),oldRaw);assert.equal(state().version,2);assert.equal(totals(state(),currentMonth()).expense,12000);assert.equal(totals(state(),currentMonth()).income,250000);assert.match(page(),/bisherigen Posten sind übernommen/);
 console.log('PASS: automatic browser-state migration keeps the original V1 value and immediately includes a future-dated expense.');
-const {blank,shiftMonth}=await import('../dist/planner.js');
+const {blank}=await import('../dist/planner.js');
 const {UPDATE_BACKUP_KEY}=await import('../dist/intelligence.js');
 const previousPlan=blank();previousPlan.items=[{id:'prior',title:'ETF Sparplan',amount:15000,type:'saving',category:'c7',frequency:'month',start:currentMonth(),end:'',note:'must survive'}];
 const priorRaw=JSON.stringify(previousPlan);storage.clear();storage.set(KEY,priorRaw);
@@ -152,14 +154,12 @@ await click({action:'sinking-dismiss',key:ins.id});assert.deepEqual(state().sett
 await click({action:'pot-new'});submit({name:'Notgroschen',balance:'500',month:currentMonth()});const freePot=state().pots.find(p=>p.name==='Notgroschen');assert.ok(page().indexOf('sv-reserves')<page().indexOf('sv-goals'));assert.match(page(),/rcard-total/);assert.doesNotMatch(page(),/class="rbar"/);await click({action:'pot-new'});submit({name:'Urlaub',balance:'300',month:currentMonth()});assert.match(page(),/class="rbar"/);assert.match(page(),/--pot-2/);assert.match(page(),/63 %/);assert.ok(page().includes('data-action="savings-pot" data-id="'+freePot.id+'"'));await click({action:'savings-pot',id:freePot.id});assert.match(get('#dialog').innerHTML,/Verlauf und Bestände/);assert.match(get('#dialog').innerHTML,/Ziel setzen/);
 await click({action:'sv-rate',pot:freePot.id});submit({mode:'rate',rate:'50',start:currentMonth()});assert.equal(potRateOf(freePot.id),5000);await click({action:'goal-new',pot:freePot.id});submit({title:'Puffer',price:'3000',deadline:''});assert.equal(state().goals.find(g=>g.title==='Puffer').potId,freePot.id);
 await click({action:'settings'});assert.match(get('#dialog').innerHTML,/data-action="theme" data-theme="auto" aria-pressed="true"/);await click({action:'theme',theme:'dark'});assert.equal(storage.get('spielraum.theme'),'dark');assert.match(get('#dialog').innerHTML,/data-theme="dark" aria-pressed="true"/);await click({action:'close'});
-await click({action:'year-open',month:currentMonth()});await click({view:'year'});assert.match(page(),/Frei in 12 Monaten/);assert.equal((page().match(/data-action="year-pick"/g)||[]).length,12);assert.match(page(),/Abos & Verträge/);assert.match(page(),/im Jahr/);assert.ok(!page().includes('NaN'));
-const pickMonth=shift(currentMonth(),3);await click({action:'year-pick',month:pickMonth});assert.match(page(),new RegExp('data-month="'+pickMonth+'" aria-pressed="true"'));
-await click({action:'next'});assert.match(page(),/Rückblick/);assert.match(page(),/Ausgegeben/);await click({action:'year-open',month:currentMonth()});assert.match(page(),/view-plan/);assert.match(page(),/Noch frei im/);
+await click({view:'savings'});assert.match(page(),/view-savings/);await click({view:'plan'});await goCurrent();assert.match(page(),/Noch frei im/);assert.doesNotMatch(page(),/data-action="year-/);
 }
-console.log('PASS: goals flexible and fixed (date and rate), deposits with undo, rate change and stop from a month, sinking fund for annual cost with undo and dismissal, reserve rate and goal on pot, theme switch; year bars, contracts and review.');
+console.log('PASS: goals flexible and fixed (date and rate), deposits with undo, rate change and stop from a month, sinking fund for annual cost with undo and dismissal, reserve rate and goal on pot, theme switch; no year area, plus button in the month overview.');
 // 3.2.1: Einnahmen und Rücklagen lassen sich im Editor löschen (mit Rückgängig); Topfblatt bietet Bestand anpassen und Einzahlen.
 {
-await click({view:'plan'});
+await click({view:'plan'});await goCurrent();
 const inc=state().items.find(i=>i.title==='Gehalt für Ziele');
 await click({action:'edit-item',id:inc.id});assert.match(get('#dialog').innerHTML,/data-action="delete-item"/);assert.match(get('#dialog').innerHTML,/entfernen/);
 await click({action:'delete-item',id:inc.id});assert.ok(!totals(state(),currentMonth()).items.some(i=>i.id===inc.id));assert.match(get('#toast').innerHTML,/Rückgängig/);
@@ -171,7 +171,7 @@ console.log('PASS: delete button in the item editor with undo; pot sheet offers 
 // 3.5: geschätzter Kontostand im laufenden Monat; Sparen zeigt im laufenden Monat den Stand von heute (Monatsbeginn).
 {
 const {reconcileMonth}=await import('../dist/reconciliation.js');const {reserveSummary:rs}=await import('../dist/reserves.js');
-await click({action:'year-open',month:currentMonth()});assert.match(page(),/Auf dem Konto, geschätzt/);
+await click({view:'plan'});await goCurrent();assert.match(page(),/Auf dem Konto, geschätzt/);
 const r=reconcileMonth(state(),currentMonth()),cash=r.availableIncome-r.plannedSaving-r.actualTotal;
 assert.ok(r.plannedSaving>0,'Testmonat hat Sparraten');assert.equal(cash-r.fixedOpen-r.variableOpen,r.afterOpen,'Rechenweg geht auf');
 await click({action:'month-cash'});const sheet=get('#dialog').innerHTML;assert.match(sheet,/Schon bezahlt und ausgegeben/);assert.match(sheet,/Sparen/);assert.doesNotMatch(sheet,/Sparen am Monatsende/);assert.ok(sheet.includes(new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(cash/100)));await click({action:'close'});
@@ -232,4 +232,33 @@ const savedBefore=totals(state(),sm(skipMonth,1)).saving;submit();assert.ok(tota
 await click({action:'sv-skip',pot:pot.id});assert.match(get('#dialog').innerHTML,/Wieder aufnehmen/);await click({action:'sv-resume',pot:pot.id,month:skipMonth});assert.equal(totals(state(),sm(skipMonth,1)).saving,savedBefore);
 }
 console.log('PASS: backup via share sheet (.txt fallback, abort saves nothing); name suggestions and per-name budget summary; balance check with remembered base and gap capture; due bills one-tap checkoff with undo; skip and resume one fixed rate.');
+// 3.8: Rechnung in Einzelposten gliedern; Zinsen auf gewählte Rücklagen mit Gutschrift per Tipp; Jahr-Bereich weg.
+{
+const {shiftMonth:sm}=await import('../dist/planner.js');
+await click({view:'plan'});await goCurrent();
+const before=state().items.length;
+await click({action:'new-expense'});assert.match(get('#dialog').innerHTML,/In Einzelposten gliedern/);assert.match(get('#dialog').innerHTML,/data-action="part-add"/);
+submit({title:'Nur ein Teil',partTitle:['Allein'],partAmount:['10']});assert.equal(state().items.length,before);assert.match(get('#form-error').textContent,/mindestens zwei Einzelposten/);
+submit({title:'Ohne Name',partTitle:['Grundpreis',''],partAmount:['10','20']});assert.equal(state().items.length,before);assert.match(get('#form-error').textContent,/benennen/);
+submit({title:'Wasser und Strom',partTitle:['Grundpreis','Verbrauch'],partAmount:['10','25,50'],amount:'1,00',pace:'fixed'});
+const bill=state().items.find(i=>i.title==='Wasser und Strom');assert.equal(bill.amount,3550,'Betrag ist die Summe der Teile, nicht das Feld');assert.deepEqual(bill.parts,[{title:'Grundpreis',amount:1000},{title:'Verbrauch',amount:2550}]);
+await click({action:'month-item',id:bill.id});assert.match(get('#dialog').innerHTML,/Einzelposten/);assert.match(get('#dialog').innerHTML,/Verbrauch/);await click({action:'close'});
+await click({action:'edit-item',id:bill.id});assert.match(get('#dialog').innerHTML,/value="Grundpreis"/);submit({partTitle:['',''],partAmount:['',''],amount:'40'});
+assert.equal(state().items.find(i=>i.id===bill.id).parts,undefined,'Gliederung geleert');assert.equal(state().items.find(i=>i.id===bill.id).amount,4000);
+await click({view:'savings'});
+await click({action:'pot-new'});submit({name:'Zinstopf',balance:'1000',month:sm(currentMonth(),-2)});const zp=state().pots.find(p=>p.name==='Zinstopf');
+assert.match(page(),/Zinsen einplanen/);assert.doesNotMatch(page(),/data-action="int-book"/);
+await click({action:'int-open'});assert.match(get('#dialog').innerHTML,/Zinssatz pro Jahr/);assert.match(get('#dialog').innerHTML,/data-action="int-preset"/);
+submit({rate:'abc',pot:[zp.id],since:sm(currentMonth(),-2)});assert.equal(state().settings.interest,undefined);assert.match(get('#form-error').textContent,/Zinssatz/);
+submit({rate:'2,5',pot:[],since:sm(currentMonth(),-2)});assert.equal(state().settings.interest,undefined);assert.match(get('#form-error').textContent,/Rücklage/);
+submit({rate:'2,5',pot:[zp.id],since:sm(currentMonth(),-2)});assert.deepEqual(state().settings.interest,{rate:250,potIds:[zp.id],since:sm(currentMonth(),-2)});
+assert.match(page(),/Zinsen für 2 Monate/);assert.match(page(),/data-action="int-book"/);assert.match(page(),/Zinsen 2,5 % im Jahr/);
+const cashBefore=totals(state(),currentMonth()).remaining;
+await click({action:'int-book'});const credits=state().pots.find(p=>p.id===zp.id).credits;assert.equal(credits.length,2);assert.deepEqual(credits.map(c=>c.month),[sm(currentMonth(),-2),sm(currentMonth(),-1)]);
+assert.doesNotMatch(page(),/data-action="int-book"/,'nichts mehr offen');assert.equal(totals(state(),currentMonth()).remaining,cashBefore,'Monatsbudget unverändert');assert.match(get('#toast').innerHTML,/Rückgängig/);
+await click({action:'undo'});assert.equal(state().pots.find(p=>p.id===zp.id).credits,undefined);assert.match(page(),/data-action="int-book"/);
+await click({action:'int-book'});await click({action:'int-open'});assert.match(get('#dialog').innerHTML,/data-action="int-off"/);await click({action:'int-off'});assert.equal(state().settings.interest,undefined);assert.equal(state().pots.find(p=>p.id===zp.id).credits.length,2,'Gebuchtes bleibt');
+assert.doesNotMatch(page(),/data-view="year"/);
+}
+console.log('PASS: bill split into parts (sum is the amount, clear restores plain amount); interest with rate and pot choice, one-tap booking with undo, budget untouched, switch off keeps booked credits.');
 process.exit(0);

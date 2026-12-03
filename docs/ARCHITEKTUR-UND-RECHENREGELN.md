@@ -19,7 +19,7 @@ Diese Beschreibung bezieht sich auf Stand 3.2 (Module) bzw. die unveränderten R
 | `month-ui.js` | Bereich „Monat“: Hauptzahl, Aufteilungsbalken, Postenliste, Schnellerfassung, Detailblatt |
 | `savings-ui.js` | Bereich „Sparen“: Ziele und Rücklagen als Kacheln, Blätter, Dialoge Einzahlen / Rate / Neues Ziel / Jahreskosten |
 | `sinking.js` | Jahreskosten glätten: Kandidaten, Optionen, Anlage (Topf, Rate, Entnahme), Status |
-| `year-ui.js` | Bereich „Jahr“: zwölf Monate frei mit Sonderzahlungen, Abos & Verträge mit Jahreskosten, Rückblick Vormonat |
+| `interest.js` | Zinsen auf Rücklagen (ab 3.8): Satz, Auswahl der Töpfe, offene Monate, Gutschrift |
 | `theme.js`, `app.css` | Kategorienfarben und das einzige Stylesheet (Tokens hell/dunkel) |
 | `sw.js`, `manifest.webmanifest` | Offline-Shell und Installationsidentität |
 
@@ -109,12 +109,15 @@ Monatsabschlüsse benötigen explizite Bestätigung tatsächlicher Beträge/Voll
 - Reicht die Zeit bis zur nächsten Zahlung nicht: „now“ = höhere Rate bis zum Zahlungsmonat, danach die normale (zwei Posten einer Serie); „later“ = nächste Zahlung wie bisher aus dem Monat, Rate ab dem Monat danach, Entnahme ab der übernächsten Zahlung. Ist die Zahlung schon im aktuellen Monat fällig, gibt es nur „later“.
 - Ändert sich später der Betrag der Ausgabe, bleibt die Entnahme gleich; der Status der Rücklage zeigt dann, ob es reicht („es fehlen …“).
 
-## Jahr
+## Einzelposten einer Rechnung (ab 3.8)
 
-- Die zwölf Werte sind `reconcileMonth(Monat).afterOpen`, also dieselbe Definition wie „Noch frei“ im Monat. Die Summe oben addiert sie; sie ist kein Kontostand.
-- Sonderzahlungen sind Ausgaben mit Rhythmus vierteljährlich, jährlich (Zahlungsmonat) oder einmalig. Einmalige Abweichungen eines Monatspostens (gleiche `groupId`) und unbestätigte alte Jahresanteile zählen nicht dazu.
-- Abos & Verträge: wiederkehrende Ausgaben je Gruppe in der Version, die im gewählten Monat gilt (sonst die nächste künftige), wenn sie fest eingeordnet sind oder der Name eindeutig nach Vertrag klingt. Jahreskosten = monatlich × 12, vierteljährlich × 4, jährlich × 1.
-- Rückblick: `reconcileMonth` des Vormonats, je Kategorie geplant gegen erfasst; nicht abgehakte feste Rechnungen werden genannt.
+- `item.parts = [{title, amount}]`: mindestens zwei Teile, Summe der Cent-Beträge ist genau `item.amount`, nur bei Ausgaben. Teile sind reine Information (Detailblatt, Editor); Plan, Abgleich und „Frei“ rechnen weiter mit `amount`. Im Editor ist der Betrag bei vorhandenen Teilen schreibgeschützt und ergibt sich aus der Summe. Wird der Posten in eine Einnahme geändert, entfallen die Teile.
+
+## Zinsen auf Rücklagen (ab 3.8)
+
+- `settings.interest = {rate, potIds, since}`: Satz in Basispunkten pro Jahr (2,5 % = 250), gewählte Töpfe, erster zu verzinsender Monat. Nichts wird automatisch gebucht.
+- Monatszins je Topf = `round(Basis × Satz / 120000)`; Basis ist „Anfang M“ des Topfs (Stand vor den festen Raten des Monats, die erst Ende M abgehen). Offene Monate werden der Reihe nach berechnet (Zinseszins), weil jede Gutschrift die Basis des Folgemonats erhöht.
+- Gutschrift = `pots[].credits` mit `{month, amount, kind:'interest'}`, höchstens eine je Topf und Monat. Sie wirkt in `reserveSummary` am Ende ihres Monats auf den Topf und nie auf das Monatsbudget („Frei“). Ausschalten behält Gebuchtes.
 
 ## Grafik- und Vergleichssemantik
 
@@ -122,7 +125,6 @@ Negative Beträge sind keine negativen Tortensegmente. Fehlbeträge ausdrücklic
 
 - Aufteilungsbalken (Monat): Teil-vom-Ganzen mit fünf Segmenten und 2-px-Lücken; Farbe nach Bedeutung, bewusst neutrale Töne für bereits ausgegebenes und gebundenes Geld; Legende mit Beträgen.
 - Planbalken (`planMeter`): Ausgegebenes neutral bis zum Plan, Überschreitung rot dahinter, Strich am Planbetrag; Maßstab ist der größere Wert.
-- Jahresbalken: eine Reihe in einer Farbe, gewählter Monat kräftig, übrige heller; Achse ab 0 €; Linie „üblich“ = Median der zwölf Monate; Sonderzahlung als Ring (Form statt Farbe).
 - Rücklagen (Sparen): Gesamtstand groß, darunter ein Aufteilungsbalken (Teil vom Ganzen, nur positive Bestände, 2-px-Lücken) und Zeilen mit Betrag und Anteil, die zugleich die Legende sind. Farbe je Topf nach Anlagereihenfolge (`--pot-1…6`, mit dem Dataviz-Validator hell/dunkel geprüft), ab dem siebten Topf Grau „Weitere“. Bei nur einer Rücklage kein Balken.
 - Fortschrittsring (Sparen): eine Farbe (`--ring`), Spur neutral, erreicht = Gold (`--ring-done`, Text in `--done-ink`); Rücklagen ohne Ziel zeigen ein Symbol statt Ring. Prozentzahl und Beträge stehen immer daneben.
 

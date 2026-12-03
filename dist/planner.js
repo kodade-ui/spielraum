@@ -56,6 +56,15 @@ export function validate(s) {
     for(const p of s.pots){
       if(!id(p.id)||pots.has(p.id)||!text(p.name,80)||!/^#[0-9a-f]{6}$/i.test(p.color)||!amount(p.goal)||typeof p.note!=='string'||p.note.length>1000||!Array.isArray(p.checkpoints)||!p.checkpoints.length||p.checkpoints.length>1212)fail();
       pots.add(p.id);
+      // Ab 3.8: Zinsgutschriften je Monat (höchstens eine pro Monat), sie ändern nur den Topfbestand.
+      if(p.credits!==undefined){
+        if(!Array.isArray(p.credits)||p.credits.length>1212)fail();
+        const cm=new Set();
+        for(const c of p.credits){
+          if(!obj(c)||!validMonth(c.month)||cm.has(c.month)||!Number.isSafeInteger(c.amount)||c.amount<=0||c.amount>100000000000||c.kind!=='interest')fail();
+          cm.add(c.month);
+        }
+      }
       const months=new Set();
       for(const c of p.checkpoints){
         if(!validMonth(c.month)||months.has(c.month)||!amount(c.balance))fail();
@@ -100,6 +109,8 @@ export function validate(s) {
     if(c.limit!==undefined&&!amount(c.limit))fail();
   }
   for(const i of s.items)if(i.pace&&!['fixed','spread'].includes(i.pace))fail();
+  // Ab 3.8: Eine Ausgabe kann in Einzelposten gegliedert sein (nur Anzeige); die Teile ergeben genau den Betrag des Postens.
+  for(const i of s.items)if(i.parts!==undefined&&(i.type!=='expense'||!Array.isArray(i.parts)||i.parts.length<2||i.parts.length>30||i.parts.some(p=>!obj(p)||!text(p.title,80)||!Number.isSafeInteger(p.amount)||p.amount<=0)||i.parts.reduce((n,p)=>n+p.amount,0)!==i.amount))fail();
   if(s.settings.analysis){
     if(!obj(s.settings.analysis)||!amount(s.settings.analysis.buffer)||!amount(s.settings.analysis.savingTarget))fail();
   }
@@ -110,6 +121,11 @@ export function validate(s) {
   }
   // Ab 3.7: Rest vor dem Gehalt für den Kontostand-Abgleich (Cent, darf negativ sein).
   if(s.settings.accountBase!==undefined&&!(Number.isSafeInteger(s.settings.accountBase)&&Math.abs(s.settings.accountBase)<=100000000000))fail();
+  // Ab 3.8: Zinssatz (Basispunkte pro Jahr), gewählte Töpfe und erster Monat. Fehlende Töpfe werden beim Rechnen ignoriert.
+  if(s.settings.interest!==undefined){
+    const w=s.settings.interest;
+    if(!obj(w)||!Number.isSafeInteger(w.rate)||w.rate<1||w.rate>2500||!Array.isArray(w.potIds)||w.potIds.length>100||w.potIds.some(x=>!id(x))||!validMonth(w.since))fail();
+  }
   if(s.settings.sinkingDismissed!==undefined&&(!Array.isArray(s.settings.sinkingDismissed)||s.settings.sinkingDismissed.length>1000||s.settings.sinkingDismissed.some(x=>!id(x))))fail();
   if(s.settings.assignments){
     if(!obj(s.settings.assignments)||Object.keys(s.settings.assignments).length>100000)fail();
