@@ -2,7 +2,7 @@
 // Rechnet ausschließlich über vorhandene Fachfunktionen (reconcileMonth, recordPlannedExpense,
 // saveActual, saveEntryClassification). Keine eigene Geldlogik außer Summen für die Anzeige.
 import {euro,amountText,monthName,currentMonth,shiftMonth,totals,projected,budgetSavings,money,fieldMoney,validDate,legacyAnnual} from './planner.js';
-import {reconcileMonth,recordPlannedExpense,saveEntryClassification,merchantKey} from './reconciliation.js';
+import {reconcileMonth,recordPlannedExpense,saveEntryClassification,merchantKey,partStatus,unpayPart} from './reconciliation.js';
 import {saveActual} from './actuals.js';
 import {planChanges} from './budget-insights.js';
 import {themeColor,planMeter} from './theme.js';
@@ -108,7 +108,13 @@ export function createMonthUI(ctx){
     }
     if(rhythm(i))bits.push(rhythm(i));
     const locked=closed(M());
-    return `<li class="row ${done?'is-done':''}"><button class="tick ${done?'on':''}" data-action="${done?'month-item':'plan-pay-full'}" data-id="${i.id}" aria-label="${esc(i.title)}: ${done?'Details anzeigen':'als bezahlt abhaken, '+euro(i.open)}" ${locked&&!done?'disabled':''}>${done?icon('check'):''}</button><button class="row-main" data-action="month-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span>${bits.length?`<span class="row-sub">${esc(bits.join(' · '))}</span>`:''}</button><span class="row-amount">${euro(done?i.monthlyAmount:i.open)}</span></li>`;
+    return `<li class="row ${done?'is-done':''}"><button class="tick ${done?'on':''}" data-action="${done?'month-item':'plan-pay-full'}" data-id="${i.id}" aria-label="${esc(i.title)}: ${done?'Details anzeigen':'als bezahlt abhaken, '+euro(i.open)}" ${locked&&!done?'disabled':''}>${done?icon('check'):''}</button><button class="row-main" data-action="month-item" data-id="${i.id}"><span class="row-title">${esc(i.title)}</span>${bits.length?`<span class="row-sub">${esc(bits.join(' · '))}</span>`:''}</button><span class="row-amount">${euro(done?i.monthlyAmount:i.open)}</span></li>${partRows(i,locked)}`;
+  }
+  // Ab 3.9: Einzelposten unter der Rechnung, jeder einzeln abhakbar.
+  function partRows(i,locked){
+    const parts=partStatus(i);
+    if(!parts.length)return '';
+    return parts.map(p=>`<li class="row part-row-month ${p.done?'is-done':''}">${p.checkable?`<button class="tick small ${p.done?'on':''}" data-action="${p.done?'month-part-unpay':'month-part-pay'}" data-id="${i.id}" data-key="${esc(p.key)}" aria-label="${esc(i.title+' · '+p.title)}: ${p.done?'Abhaken zurücknehmen':'als bezahlt abhaken, '+euro(p.amount-p.paid)}" ${locked?'disabled':''}></button>`:'<span class="tick small is-static" aria-hidden="true"></span>'}<button class="row-main" data-action="month-item" data-id="${i.id}"><span class="row-title">${esc(p.title)}</span></button><span class="row-amount">${euro(p.amount)}</span></li>`).join('');
   }
 
   function budgetRow(i){
@@ -257,6 +263,18 @@ ${all.length?`<details class="journal"><summary>Alle Käufe im ${esc(monthName(m
 
   const actions={
     'quick-add':()=>quickAdd(),
+    'month-part-pay':el=>{
+      const m=M(),i=reconcileMonth(S(),m).links.find(x=>x.id===el.dataset.id),day=m===currentMonth()?new Date().getDate():(i&&dayOf(i))||1;
+      let date=m+'-'+String(day).padStart(2,'0');
+      if(!validDate(date))date=m+'-28';
+      const n=recordPlannedExpense(S(),el.dataset.id,m,{part:el.dataset.key,date});
+      const part=partStatus(i).find(p=>p.key===el.dataset.key);
+      ctx.commitUndo(n,(part?part.title:'Einzelposten')+' abgehakt');
+    },
+    'month-part-unpay':el=>{
+      const part=partStatus(reconcileMonth(S(),M()).links.find(x=>x.id===el.dataset.id)||{payments:[]}).find(p=>p.key===el.dataset.key);
+      ctx.commitUndo(unpayPart(S(),el.dataset.id,M(),el.dataset.key),(part?part.title:'Einzelposten')+' wieder offen');
+    },
     'month-due-all':()=>{
       const m=M(),due=dueBills(reconcileMonth(S(),m));
       if(!due.length)return;

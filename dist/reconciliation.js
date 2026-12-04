@@ -4,16 +4,59 @@ import {suggestCategory,paceFor} from './intelligence.js';
 import {makeJournal,undoJournal} from './scenarios.js';
 export const merchantKey=s=>String(s||'').normalize('NFKC').toLocaleLowerCase('de').replace(/\s+/g,' ').trim().slice(0,160);
 // title (optional, ab 3.6): eigene Bezeichnung der Ausgabe, z. B. „Wochenmarkt“; leer = Name des Planpostens.
-export function recordPlannedExpense(state,id,month,{amount,date,complete=false,title=''}){
+// Ab 3.9: Einzelposten einer Rechnung. Schlüssel = id des Teils (ältere Teile ohne id: Position).
+export const partKey=(p,index)=>p.id||'#'+index;
+// Stand je Einzelposten im Monat. Teile lassen sich nur abhaken, wenn der Monat den vollen Rechnungsbetrag trägt.
+export function partStatus(item){
+  if(!Array.isArray(item.parts)||item.parts.length<2)return [];
+  const checkable=item.monthlyAmount===item.amount;
+  return item.parts.map((p,index)=>{
+    const key=partKey(p,index),paid=item.payments.filter(x=>x.partKey===key).reduce((n,x)=>n+x.amount,0);
+    return {key,title:p.title,amount:p.amount,paid,done:!item.open||paid>=p.amount,checkable};
+  });
+}
+export function recordPlannedExpense(state,id,month,{amount,date,complete=false,title='',part=null}){
   if((state.monthClosures||[]).some(c=>c.month===month))throw Error('Dieser Monat ist abgeschlossen. Bitte den Abschluss zuerst zurücknehmen.');
   const item=reconcileMonth(state,month).links.find(i=>i.id===id);
   if(!item)throw Error('Dieser Ausgabenposten ist im ausgewählten Monat nicht mehr aktiv.');
   if(!validDate(date)||date.slice(0,7)!==month)throw Error('Bitte ein Datum innerhalb des ausgewählten Monats wählen.');
+  const parts=partStatus(item);
+  if(part!==null){
+    const p=parts.find(x=>x.key===part);
+    if(!p||!p.checkable)throw Error('Diesen Einzelposten gibt es in diesem Monat nicht.');
+    const rest=Math.min(p.amount-p.paid,item.open);
+    if(p.done||rest<=0)throw Error('Dieser Einzelposten ist bereits abgehakt.');
+    const n=structuredClone(state);
+    n.actualExpenses??=[];
+    n.actualExpenses.push({id:uid(),title:(item.title+' · '+p.title).slice(0,160),amount:rest,date,category:item.category,note:'',kind:'expense',direction:'out',planItemId:item.id,planGroupId:item.groupId||item.id,partKey:p.key});
+    return validate(n);
+  }
+  // Ganze Rechnung mit Einzelposten: je offenem Teil eine Zahlung, damit sich jeder Teil später einzeln zurücknehmen lässt.
+  if(complete&&parts.length&&parts[0].checkable){
+    const open=parts.filter(p=>!p.done).map(p=>({...p,rest:p.amount-p.paid}));
+    if(open.length&&open.reduce((n,p)=>n+p.rest,0)===item.open){
+      const n=structuredClone(state);
+      n.actualExpenses??=[];
+      for(const p of open)n.actualExpenses.push({id:uid(),title:(item.title+' · '+p.title).slice(0,160),amount:p.rest,date,category:item.category,note:'',kind:'expense',direction:'out',planItemId:item.id,planGroupId:item.groupId||item.id,partKey:p.key});
+      return validate(n);
+    }
+  }
   const value=complete?item.open:amount;
   if(!Number.isSafeInteger(value)||value<=0||value>100000000000)throw Error(complete?'Der Planbetrag ist bereits vollständig erfasst.':'Bitte einen Betrag größer als null eingeben.');
   const n=structuredClone(state);
   n.actualExpenses??=[];
   n.actualExpenses.push({id:uid(),title:String(title||'').trim().slice(0,160)||item.title,amount:value,date,category:item.category,note:'',kind:'expense',direction:'out',planItemId:item.id,planGroupId:item.groupId||item.id});
+  return validate(n);
+}
+// Abgehakten Einzelposten zurücknehmen: entfernt nur die Zahlungen dieses Teils im Monat.
+export function unpayPart(state,id,month,key){
+  if((state.monthClosures||[]).some(c=>c.month===month))throw Error('Dieser Monat ist abgeschlossen. Bitte den Abschluss zuerst zurücknehmen.');
+  const item=reconcileMonth(state,month).links.find(i=>i.id===id);
+  if(!item)throw Error('Dieser Ausgabenposten ist im ausgewählten Monat nicht mehr aktiv.');
+  const ids=new Set(item.payments.filter(x=>x.partKey===key).map(x=>x.id));
+  if(!ids.size)throw Error('Für diesen Einzelposten ist keine eigene Zahlung erfasst. Öffne die Zahlungen der Rechnung, um sie zu ändern.');
+  const n=structuredClone(state);
+  n.actualExpenses=n.actualExpenses.filter(x=>!ids.has(x.id));
   return validate(n);
 }
 export function fingerprint(value){
