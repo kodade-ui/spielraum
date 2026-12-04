@@ -13,6 +13,14 @@ Stand: 4. Dezember 2026 · Auslöser: Rückmeldung des Nutzers zu 3.8 (Zinsen fa
 
 Monogramm: ein S in Cormorant Garamond (als Pfad, keine Schrift nötig) mit Raute in Aprikose auf Weinrot. Gilt für App-Symbol, maskierbares Symbol, Favicon und das Logo oben links. Service-Worker-Cache v3-18. Auf dem Handy erscheint das neue Symbol nach dem Update, je nach Android-Version erst nach ein, zwei App-Starts.
 
+## 3.9.2 · App-Symbol auf dem Handy
+
+In 3.9.1 kam das neue Logo nicht auf den Startbildschirm. Grund: Die PNGs wurden unter denselben Dateinamen ersetzt. Chrome (ab Version 144) vergleicht keine Bildinhalte mehr, sondern erkennt ein neues Symbol nur an einer geänderten Adresse im Manifest. Die Symbole heißen jetzt `icon-v2-*.png` und `apple-touch-icon-v2.png`. Inhalt unverändert, Manifest-ID, Adresse und Daten unverändert. Service-Worker-Cache v3-19. `npm run check` prüft zusätzlich, dass jedes Manifest-Symbol im Offline-Cache steht.
+
+**Regel für künftige Logo-Änderungen:** Symbole immer unter neuem Dateinamen ablegen (`-v3` usw.), nie dieselbe Datei überschreiben.
+
+**Auf dem Handy:** App öffnen, dann vollständig schließen (auch aus den zuletzt genutzten Apps). Chrome fragt dann nach, ob das neue Symbol übernommen werden soll. Bei manchen Chrome-Versionen kommt die Frage nicht von selbst, dann steht im Drei-Punkte-Menü „App-Update prüfen“. Wenn sich gar nichts tut: in Chrome `about://webapks` öffnen und bei Spielraum auf „Update“ tippen. Nicht deinstallieren, sonst können die Daten weg sein.
+
 ## Technik
 
 - Neu: `depot.js`, `fonts/` (WOFF, OFL-Lizenzen liegen bei). `interest.js` neu geschrieben, die Rechnung steckt in `reserves.js` (`interestRate`, `monthlyInterest`).
