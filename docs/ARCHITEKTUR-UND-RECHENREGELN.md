@@ -19,7 +19,8 @@ Diese Beschreibung bezieht sich auf Stand 3.2 (Module) bzw. die unveränderten R
 | `month-ui.js` | Bereich „Monat“: Hauptzahl, Aufteilungsbalken, Postenliste, Schnellerfassung, Detailblatt |
 | `savings-ui.js` | Bereich „Sparen“: Ziele und Rücklagen als Kacheln, Blätter, Dialoge Einzahlen / Rate / Neues Ziel / Jahreskosten |
 | `sinking.js` | Jahreskosten glätten: Kandidaten, Optionen, Anlage (Topf, Rate, Entnahme), Status |
-| `interest.js` | Zinsen auf Rücklagen (ab 3.8): Satz, Auswahl der Töpfe, offene Monate, Gutschrift |
+| `interest.js` | Zinsen auf Rücklagen (ab 3.9 automatisch): Satz je Topf mit Verlauf, Anzeige; gerechnet wird in `reserves.js` |
+| `depot.js` | Depot (ab 3.9): anlegen, bearbeiten, Wert eintragen, Ergebnis |
 | `theme.js`, `app.css` | Kategorienfarben und das einzige Stylesheet (Tokens hell/dunkel) |
 | `sw.js`, `manifest.webmanifest` | Offline-Shell und Installationsidentität |
 
@@ -109,15 +110,24 @@ Monatsabschlüsse benötigen explizite Bestätigung tatsächlicher Beträge/Voll
 - Reicht die Zeit bis zur nächsten Zahlung nicht: „now“ = höhere Rate bis zum Zahlungsmonat, danach die normale (zwei Posten einer Serie); „later“ = nächste Zahlung wie bisher aus dem Monat, Rate ab dem Monat danach, Entnahme ab der übernächsten Zahlung. Ist die Zahlung schon im aktuellen Monat fällig, gibt es nur „later“.
 - Ändert sich später der Betrag der Ausgabe, bleibt die Entnahme gleich; der Status der Rücklage zeigt dann, ob es reicht („es fehlen …“).
 
-## Einzelposten einer Rechnung (ab 3.8)
+## Einzelposten einer Rechnung (ab 3.8, abhakbar ab 3.9)
 
-- `item.parts = [{title, amount}]`: mindestens zwei Teile, Summe der Cent-Beträge ist genau `item.amount`, nur bei Ausgaben. Teile sind reine Information (Detailblatt, Editor); Plan, Abgleich und „Frei“ rechnen weiter mit `amount`. Im Editor ist der Betrag bei vorhandenen Teilen schreibgeschützt und ergibt sich aus der Summe. Wird der Posten in eine Einnahme geändert, entfallen die Teile.
+- `item.parts = [{id, title, amount}]`: mindestens zwei Teile, Summe der Cent-Beträge ist genau `item.amount`, nur bei Ausgaben. Die Teile gehören zum Posten und sind darum jeden Monat da; Änderungen ab einem Monat laufen über die normale Versionierung. Ältere Teile ohne `id` haben den Schlüssel `#<Position>`.
+- Abhaken je Teil = eine zugeordnete Ausgabe mit `partKey` (`recordPlannedExpense(..., {part})`). Die ganze Rechnung abhaken legt je offenem Teil eine eigene Ausgabe an, damit sich jeder Teil einzeln zurücknehmen lässt (`unpayPart`). Passt die Summe der offenen Teile nicht zum offenen Betrag (z. B. vorher eine Zahlung ohne Teil), entsteht eine einzige Ausgabe ohne Teil. Ein Teil gilt als erledigt, wenn seine Zahlungen seinen Betrag decken oder die ganze Rechnung bezahlt ist.
+- Abhakbar sind Teile nur, wenn der Monat den vollen Rechnungsbetrag trägt (`monthlyAmount === amount`). Plan, Abgleich und „Frei“ rechnen weiter mit dem Rechnungsbetrag.
 
-## Zinsen auf Rücklagen (ab 3.8)
+## Zinsen auf Rücklagen (automatisch ab 3.9)
 
-- `settings.interest = {rate, potIds, since}`: Satz in Basispunkten pro Jahr (2,5 % = 250), gewählte Töpfe, erster zu verzinsender Monat. Nichts wird automatisch gebucht.
-- Monatszins je Topf = `round(Basis × Satz / 120000)`; Basis ist „Anfang M“ des Topfs (Stand vor den festen Raten des Monats, die erst Ende M abgehen). Offene Monate werden der Reihe nach berechnet (Zinseszins), weil jede Gutschrift die Basis des Folgemonats erhöht.
-- Gutschrift = `pots[].credits` mit `{month, amount, kind:'interest'}`, höchstens eine je Topf und Monat. Sie wirkt in `reserveSummary` am Ende ihres Monats auf den Topf und nie auf das Monatsbudget („Frei“). Ausschalten behält Gebuchtes.
+- Satz je Topf mit Verlauf: `pots[].rates = [{from, rate}]`, Basispunkte pro Jahr (2,5 % = 250), `rate: 0` = ab diesem Monat keine Zinsen. Ändern gilt ab dem gewählten Monat, spätere Einträge entfallen, frühere bleiben.
+- Nichts wird gespeichert: `reserveSummary` rechnet je Monat `round(Basis × Satz / 120000)` und schreibt es dem Topf zum Monatsende zu. Basis = Stand zu Monatsbeginn plus einmalige Ein- und Auszahlungen des Monats (feste Raten gehen erst Ende M ab). Dadurch Zinseszins. `p.interest` = Zinsen des Monats; sie zählen nicht zu `deposits` und nie zu „Frei“.
+- „Bestand anpassen“ (Checkpoint) setzt die Rechnung ab diesem Monat neu auf.
+- Altdaten aus 3.8: `settings.interest = {rate, potIds, since}` gilt für Töpfe ohne eigenen Verlauf weiter; `pots[].credits` (gebuchte Gutschriften) ersetzen die Rechnung in ihrem Monat. Wer den Satz eines solchen Topfs ändert, überführt ihn in `pots[].rates`.
+
+## Depot (ab 3.9)
+
+- Ein Depot ist ein Topf mit `kind: 'depot'` (optional `isin`). Sparplan = feste Rate, Einmalkauf = Einzahlung, Verkauf = Entnahme; damit gelten Zeitmodell und Monatsbudget wie bei Rücklagen. Der Topfstand ist „eingezahlt“.
+- Wert: `values = [{month, value}]`, selbst eingetragen, je Monat einer. Gewinn/Verlust = letzter Wert minus eingezahlt zu „Anfang“ des Wert-Monats (die feste Rate des Monats geht erst Ende des Monats ab). Nach einem Verkauf (Entnahme) keine Prozentangabe, weil „eingezahlt“ um den Erlös gemindert ist. Werte nicht vor dem ersten Bestand. Keine Kursabrufe (kein externer Dienst erfährt den Depotinhalt), keine Zinsen.
+- Im Bereich Sparen eigener Abschnitt „Depot“; Depots zählen nicht zur Rücklagen-Summe.
 
 ## Grafik- und Vergleichssemantik
 

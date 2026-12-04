@@ -3,6 +3,19 @@ export const RESERVE_BACKUP_KEY='spielraum.before-reserves-2026-09';
 export function checkpointFor(pot,month){
   return [...pot.checkpoints].filter(c=>c.month<=month).sort((a,b)=>b.month.localeCompare(a.month))[0]||null;
 }
+// Ab 3.9: Zinssatz eines Topfs im Monat (Basispunkte pro Jahr). Eigener Verlauf pots[].rates = [{from, rate}];
+// ältere Einstellung aus 3.8 (settings.interest mit Auswahl der Töpfe) gilt weiter, solange der Topf keinen eigenen Verlauf hat.
+export function interestRate(state,pot,month){
+  if(pot.kind==='depot')return 0;
+  if(Array.isArray(pot.rates)&&pot.rates.length){
+    const r=pot.rates.filter(x=>x.from<=month).sort((a,b)=>b.from.localeCompare(a.from))[0];
+    return r?r.rate:0;
+  }
+  const legacy=state.settings?.interest;
+  return legacy&&legacy.rate>0&&Array.isArray(legacy.potIds)&&legacy.potIds.includes(pot.id)&&month>=legacy.since?legacy.rate:0;
+}
+// Ganzzahlig und kaufmännisch gerundet: Cent × Basispunkte ÷ (12 × 10 000).
+export const monthlyInterest=(basis,rate)=>basis>0&&rate>0?Math.round(basis*rate/120000):0;
 export function reserveSummary(state,month){
   const pots=(state.pots||[]).map(p=>({...p,checkpoint:checkpointFor(p,month),opening:0,deposits:0,withdrawals:0,interest:0,balance:0,movements:[]}));
   const eligible=pots.filter(p=>p.checkpoint),first=eligible.map(p=>p.checkpoint.month).sort()[0];
@@ -10,12 +23,15 @@ export function reserveSummary(state,month){
     for(const p of eligible)p.balance=p.checkpoint.balance;
     for(let m=first;m<=month;m=shiftMonth(m,1)){
       if(m===month)for(const p of eligible)p.opening=p.balance;
+      // Zinsbasis je Topf: Stand zu Monatsbeginn plus einmalige Ein- und Auszahlungen; feste Raten gehen erst Ende M ab.
+      const start=new Map(eligible.map(p=>[p.id,p.balance])),oneOff=new Map();
       for(const i of projected(state,m)){
         if(!i.potId)continue;
         const p=pots.find(p=>p.id===i.potId);
         if(!p?.checkpoint||m<p.checkpoint.month)continue;
         const delta=i.type==='saving'?i.monthlyAmount:-i.monthlyAmount;
         p.balance+=delta;
+        if(i.type!=='saving'||i.frequency==='once')oneOff.set(p.id,(oneOff.get(p.id)||0)+delta);
         if(m===month){
           p.movements.push(i);
           if(delta>=0)p.deposits+=delta;
@@ -25,17 +41,21 @@ export function reserveSummary(state,month){
       // Ab 3.8: Zinsgutschriften gelten zum Ende ihres Monats, nie vor dem Stand des Topfs und nicht im Monatsbudget.
       for(const p of eligible){
         if(m<p.checkpoint.month)continue;
-        for(const c of p.credits||[])if(c.month===m){
+        const credited=(p.credits||[]).filter(c=>c.month===m);
+        for(const c of credited){
           p.balance+=c.amount;
-          if(m===month){
-            p.interest+=c.amount;
-            p.deposits+=c.amount;
-          }
+          if(m===month)p.interest+=c.amount;
         }
+        // Ab 3.9: Zinsen wachsen von selbst zum Monatsende zu (berechnet, nicht gespeichert). Schon gebuchte Gutschriften aus 3.8 ersetzen die Rechnung.
+        if(credited.length)continue;
+        const amount=monthlyInterest(Math.max(0,(start.get(p.id)??0)+(oneOff.get(p.id)||0)),interestRate(state,p,m));
+        if(!amount)continue;
+        p.balance+=amount;
+        if(m===month)p.interest+=amount;
       }
     }
   }
-  return {pots,opening:pots.reduce((n,p)=>n+p.opening,0),deposits:pots.reduce((n,p)=>n+p.deposits,0),withdrawals:pots.reduce((n,p)=>n+p.withdrawals,0),balance:pots.reduce((n,p)=>n+p.balance,0)};
+  return {pots,interest:pots.reduce((n,p)=>n+p.interest,0),opening:pots.reduce((n,p)=>n+p.opening,0),deposits:pots.reduce((n,p)=>n+p.deposits,0),withdrawals:pots.reduce((n,p)=>n+p.withdrawals,0),balance:pots.reduce((n,p)=>n+p.balance,0)};
 }
 export function createPot(state,{name,balance=0,month=currentMonth(),color='#7c6bd6',goal=0,note=''}){
   const n=structuredClone(state);

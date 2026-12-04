@@ -45,7 +45,7 @@ export function validate(s) {
     if(!Array.isArray(s.actualExpenses)||s.actualExpenses.length>100000)fail();
     const seen=new Set();
     for(const x of s.actualExpenses){
-      if(!id(x.id)||seen.has(x.id)||!text(x.title,160)||!amount(x.amount)||x.amount===0||!validDate(x.date)||!cats.has(x.category)||typeof x.note!=='string'||x.note.length>1000)fail();
+      if(!id(x.id)||seen.has(x.id)||!text(x.title,160)||!amount(x.amount)||x.amount===0||!validDate(x.date)||!cats.has(x.category)||typeof x.note!=='string'||x.note.length>1000||(x.partKey!==undefined&&(typeof x.partKey!=='string'||!x.partKey||x.partKey.length>40)))fail();
       seen.add(x.id);
     }
   }
@@ -57,6 +57,27 @@ export function validate(s) {
       if(!id(p.id)||pots.has(p.id)||!text(p.name,80)||!/^#[0-9a-f]{6}$/i.test(p.color)||!amount(p.goal)||typeof p.note!=='string'||p.note.length>1000||!Array.isArray(p.checkpoints)||!p.checkpoints.length||p.checkpoints.length>1212)fail();
       pots.add(p.id);
       // Ab 3.8: Zinsgutschriften je Monat (höchstens eine pro Monat), sie ändern nur den Topfbestand.
+      // Ab 3.9: Zinssatz-Verlauf je Topf (Basispunkte pro Jahr, 0 = keine Zinsen ab diesem Monat).
+      if(p.rates!==undefined){
+        if(!Array.isArray(p.rates)||!p.rates.length||p.rates.length>240)fail();
+        const rm=new Set();
+        for(const r of p.rates){
+          if(!obj(r)||!validMonth(r.from)||rm.has(r.from)||!Number.isSafeInteger(r.rate)||r.rate<0||r.rate>2500)fail();
+          rm.add(r.from);
+        }
+      }
+      // Ab 3.9: Depot (Topf-Art). Werte = selbst eingetragene Kurswerte je Monat.
+      if(p.kind!==undefined&&p.kind!=='depot')fail();
+      if(p.values!==undefined){
+        if(p.kind!=='depot'||!Array.isArray(p.values)||p.values.length>1212)fail();
+        const vm=new Set();
+        for(const v of p.values){
+          if(!obj(v)||!validMonth(v.month)||vm.has(v.month)||!Number.isSafeInteger(v.value)||v.value<0||v.value>100000000000)fail();
+          vm.add(v.month);
+        }
+      }
+      if(p.isin!==undefined&&(p.kind!=='depot'||typeof p.isin!=='string'||!/^[A-Z0-9]{0,12}$/.test(p.isin)))fail();
+      if(p.kind==='depot'&&(p.rates!==undefined||p.credits!==undefined))fail();
       if(p.credits!==undefined){
         if(!Array.isArray(p.credits)||p.credits.length>1212)fail();
         const cm=new Set();
@@ -110,7 +131,7 @@ export function validate(s) {
   }
   for(const i of s.items)if(i.pace&&!['fixed','spread'].includes(i.pace))fail();
   // Ab 3.8: Eine Ausgabe kann in Einzelposten gegliedert sein (nur Anzeige); die Teile ergeben genau den Betrag des Postens.
-  for(const i of s.items)if(i.parts!==undefined&&(i.type!=='expense'||!Array.isArray(i.parts)||i.parts.length<2||i.parts.length>30||i.parts.some(p=>!obj(p)||!text(p.title,80)||!Number.isSafeInteger(p.amount)||p.amount<=0)||i.parts.reduce((n,p)=>n+p.amount,0)!==i.amount))fail();
+  for(const i of s.items)if(i.parts!==undefined&&(i.type!=='expense'||!Array.isArray(i.parts)||i.parts.length<2||i.parts.length>30||i.parts.some(p=>!obj(p)||!text(p.title,80)||(p.id!==undefined&&(typeof p.id!=='string'||!p.id||p.id.length>40))||!Number.isSafeInteger(p.amount)||p.amount<=0)||i.parts.reduce((n,p)=>n+p.amount,0)!==i.amount))fail();
   if(s.settings.analysis){
     if(!obj(s.settings.analysis)||!amount(s.settings.analysis.buffer)||!amount(s.settings.analysis.savingTarget))fail();
   }
@@ -247,7 +268,9 @@ export function upsertItem(s,draft,id=null,m=currentMonth(),scope='future') {
   if(draft.frequency!=='year')delete draft.annualPayment;
   if(old&&scope==='once'&&old.frequency!=='once'){
     if(!n.skips.includes(id+'@'+m))n.skips.push(id+'@'+m);
-    n.items.push({...draft,id:uid(),groupId:old.groupId||old.id,amount:legacyAnnual(draft)?Math.round(draft.amount/12):draft.amount,frequency:'once',start:m,end:''});
+    const once={...draft,id:uid(),groupId:old.groupId||old.id,amount:legacyAnnual(draft)?Math.round(draft.amount/12):draft.amount,frequency:'once',start:m,end:''};
+    if(once.parts&&once.amount!==draft.amount)delete once.parts;
+    n.items.push(once);
   }
   else if(old&&old.frequency!=='once'&&old.start<m){
     const end=old.end;

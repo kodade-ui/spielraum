@@ -1,5 +1,5 @@
 # Übergabe: Spielraum (private Budget-PWA)
-Stand: 3. Dezember 2026 · App-Version 3.8 · Service-Worker-Cache v3-16
+Stand: 4. Dezember 2026 · App-Version 3.9 · Service-Worker-Cache v3-17
 
 ## Ziel
 Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nutzer, nichts unbeauftragt beginnen.
@@ -10,6 +10,7 @@ Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nu
 - 3.6: Ausgaben in Budgets optional benennen
 - 3.7: Backup über Teilen-Menü, Namensvorschläge mit Budget-Vorwahl, „Wofür im …“ je Budget, Kontostand-Abgleich, Rate einen Monat aussetzen, Hinweis „Fällig“ mit Ein-Tipp-Abhaken
 - 3.8: Einzelposten einer Rechnung, Zinsen auf Rücklagen (Anzeige + Ein-Tipp-Gutschrift), Bereich Jahr entfernt (nur noch Monat · Sparen), Plus-Taste oben im Monat, warmes Design, Seitenleiste ab 900 px, Firefox-Hilfen; Produkttest in `docs/PRODUKTTEST-3.8.md`
+- 3.9: neue Oberfläche (Aprikose/Weinrot, Pflaume dunkel, Cormorant Garamond + Jost lokal, Rauten zum Abhaken), Einzelposten einzeln abhakbar, Zinsen je Rücklage automatisch, Depot unter Sparen
 - Details je Version: `docs/AENDERUNGEN-<Version>.md`
 
 ## Entscheidungen und Konventionen
@@ -17,6 +18,7 @@ Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nu
 - Fällige Rechnungen werden nicht automatisch gebucht (keine Datenänderung ohne Tipp, sonst tauchen gelöschte Buchungen wieder auf).
 - Ablauf: Branch → PR per `gh api repos/kodade-ui/spielraum/pulls` (GraphQL und `gh pr create` sind gesperrt, `git clone` statt `gh repo clone`) → Checks grün → Claude merged selbst → Deploy läuft automatisch. Bei jeder Änderung an `dist/` den SW-Cache und die Version erhöhen und die Docs nachziehen.
 - Nur fiktive Testdaten. Den Namen des Nutzers nicht in Dateien oder Chats schreiben. Keine Bankanbindung, keine Cloud, keine Telemetrie. Keine Regler und keine Verlaufsgrafik im Bereich Sparen.
+- Design 3.9 hat der Nutzer aus Entwürfen gewählt (Mischung aus „Kaminabend“ und „Aprikose“, Weinrot-Akzent, Raute). Erste Runden wirkten ihm zu „basic“; Kreise zum Abhaken gefielen nicht. Zinsen: auf den Bestand, automatisch, ohne Tippen (nicht wieder auf Ein-Tipp-Gutschrift zurück). Depot: Wert selbst eintragen, keine Kursabrufe.
 - Design ist dem Nutzer wichtig: Jede sichtbare Änderung bei 360 px im Browser prüfen (Playwright mit fiktivem Datenstand aus `blank()` + `enhanceState()`).
 
 ## Offen
