@@ -1,5 +1,5 @@
 # Übergabe: Spielraum (private Budget-PWA)
-Stand: 4. Dezember 2026 · App-Version 3.9 · Service-Worker-Cache v3-17
+Stand: 4. Dezember 2026 · App-Version 3.9.1 · Service-Worker-Cache v3-18
 
 ## Ziel
 Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nutzer, nichts unbeauftragt beginnen.
@@ -11,6 +11,7 @@ Die App nach Wünschen des Nutzers weiterentwickeln. Neue Wünsche kommen vom Nu
 - 3.7: Backup über Teilen-Menü, Namensvorschläge mit Budget-Vorwahl, „Wofür im …“ je Budget, Kontostand-Abgleich, Rate einen Monat aussetzen, Hinweis „Fällig“ mit Ein-Tipp-Abhaken
 - 3.8: Einzelposten einer Rechnung, Zinsen auf Rücklagen (Anzeige + Ein-Tipp-Gutschrift), Bereich Jahr entfernt (nur noch Monat · Sparen), Plus-Taste oben im Monat, warmes Design, Seitenleiste ab 900 px, Firefox-Hilfen; Produkttest in `docs/PRODUKTTEST-3.8.md`
 - 3.9: neue Oberfläche (Aprikose/Weinrot, Pflaume dunkel, Cormorant Garamond + Jost lokal, Rauten zum Abhaken), Einzelposten einzeln abhakbar, Zinsen je Rücklage automatisch, Depot unter Sparen
+- 3.9.1: Logo als Monogramm „S.“ (vom Nutzer aus drei Entwürfen gewählt)
 - Details je Version: `docs/AENDERUNGEN-<Version>.md`
 
 ## Entscheidungen und Konventionen
