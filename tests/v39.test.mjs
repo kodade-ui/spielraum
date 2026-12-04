@@ -152,3 +152,19 @@ test('Einzelposten: einzeln abhaken, ganze Rechnung hakt offene Teile einzeln ab
   const bad=structuredClone(s);bad.items[1].parts[0].id='';
   assert.throws(()=>validate(bad),/Backup/);
 });
+
+test('Nachprüfung: Werte nicht vor dem Depotstart, 3.8-Zinsen auch früher abschaltbar, Umhängen löst den Teil',async()=>{
+  const {s,a}=withPot();
+  const d=createDepot(s,{name:'ETF',paid:1000,month:'2026-03'}),dep=d.pots.find(p=>p.kind==='depot');
+  assert.throws(()=>setDepotValue(d,dep.id,'2026-02',5),/startet erst später/);
+  const old=structuredClone(s);old.settings.interest={rate:250,potIds:[a.id],since:'2026-02'};
+  const off=setPotRate(validate(old),a.id,{rate:0,from:M});
+  assert.equal(pot(off,a.id,'2026-03').interest,0);
+  const {saveActual}=await import('../dist/actuals.js');
+  const t=validate({...base(),items:[...base().items,{id:'net',title:'Internet',amount:5000,type:'expense',category:'c6',frequency:'month',start:M,end:'',note:'',pace:'fixed',parts:[{title:'DSL',amount:3000},{title:'Handy',amount:2000}]},{id:'str',title:'Strom',amount:5000,type:'expense',category:'c6',frequency:'month',start:M,end:'',note:'',pace:'fixed',parts:[{title:'A',amount:3000},{title:'B',amount:2000}]}]});
+  let cur=recordPlannedExpense(t,'net',M,{part:'#0',date:M+'-05'});
+  const x=cur.actualExpenses.at(-1);assert.equal(x.partKey,'#0');
+  cur=saveActual(cur,{planItemId:'str',planGroupId:'str'},x.id);
+  assert.equal(cur.actualExpenses.find(e=>e.id===x.id).partKey,undefined);
+  assert.ok(!partStatus(reconcileMonth(cur,M).links.find(i=>i.id==='str'))[0].done,'Teil A von Strom bleibt offen');
+});

@@ -126,7 +126,7 @@ Monatsabschlüsse benötigen explizite Bestätigung tatsächlicher Beträge/Voll
 ## Depot (ab 3.9)
 
 - Ein Depot ist ein Topf mit `kind: 'depot'` (optional `isin`). Sparplan = feste Rate, Einmalkauf = Einzahlung, Verkauf = Entnahme; damit gelten Zeitmodell und Monatsbudget wie bei Rücklagen. Der Topfstand ist „eingezahlt“.
-- Wert: `values = [{month, value}]`, selbst eingetragen, je Monat einer. Gewinn/Verlust = letzter Wert minus eingezahlt bis Ende des Wert-Monats. Keine Kursabrufe (kein externer Dienst erfährt den Depotinhalt), keine Zinsen.
+- Wert: `values = [{month, value}]`, selbst eingetragen, je Monat einer. Gewinn/Verlust = letzter Wert minus eingezahlt zu „Anfang“ des Wert-Monats (die feste Rate des Monats geht erst Ende des Monats ab). Nach einem Verkauf (Entnahme) keine Prozentangabe, weil „eingezahlt“ um den Erlös gemindert ist. Werte nicht vor dem ersten Bestand. Keine Kursabrufe (kein externer Dienst erfährt den Depotinhalt), keine Zinsen.
 - Im Bereich Sparen eigener Abschnitt „Depot“; Depots zählen nicht zur Rücklagen-Summe.
 
 ## Grafik- und Vergleichssemantik

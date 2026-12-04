@@ -126,13 +126,16 @@ export function createSavingsUI(ctx){
   const signed=v=>(v>0?'+':v<0?'−':'')+euro(Math.abs(v));
   const pctText=v=>(v>0?'+':v<0?'−':'')+String(Math.abs(v)).replace('.',',')+' %';
   // Gewinn oder Verlust: Wert gegen das bis zum Ende des Wert-Monats Eingezahlte (sonst zählt eine spätere Rate gegen einen älteren Wert).
-  const paidAt=(id,m)=>reserveSummary(S(),m).pots.find(x=>x.id===id)?.balance??0;
-  const depotNow=(raw,m)=>{const v=depotValue(raw,m);return depotResult(raw,v?paidAt(raw.id,v.month):paidAt(raw.id,m),m)};
+  // Eingezahlt = „Anfang“ des Wert-Monats (wie bei Rücklagen): die feste Rate des Monats geht erst Ende des Monats ab.
+  const paidAt=(id,m)=>{const p=reserveSummary(S(),m).pots.find(x=>x.id===id);return p?during(p):0};
+  // Nach einem Verkauf ist „eingezahlt“ um den Erlös gemindert; eine Prozentangabe wäre dann verzerrt.
+  const sold=id=>S().items.some(i=>i.potId===id&&i.type==='income');
+  const depotNow=(raw,m)=>{const v=depotValue(raw,m),r=depotResult(raw,v?paidAt(raw.id,v.month):paidAt(raw.id,m),m);return sold(raw.id)?{...r,pct:null}:r};
   function depots(list){
     if(!list.length)return '';
     const res=list.map(p=>({p,r:depotNow(S().pots.find(x=>x.id===p.id),M())})),known=res.filter(x=>x.r.value!==null);
     const total=known.reduce((n,x)=>n+x.r.value,0),paid=known.reduce((n,x)=>n+x.r.paid,0),gain=total-paid;
-    const head=known.length?`<p class="rcard-label">Depotwert</p><p class="rcard-total">${money2(total)}</p><p class="rcard-end">Eingezahlt ${euro(paid)} · <b class="${gain<0?'is-negative':'is-positive'}">${signed(gain)}${paid>0?` (${pctText(Math.round(gain/paid*1000)/10)})`:''}</b></p>`:'<p class="rcard-label">Noch kein Wert eingetragen</p>';
+    const head=known.length?`<p class="rcard-label">Depotwert</p><p class="rcard-total">${money2(total)}</p><p class="rcard-end">Eingezahlt ${euro(paid)} · <b class="${gain<0?'is-negative':'is-positive'}">${signed(gain)}${paid>0&&known.every(x=>x.r.pct!==null)?` (${pctText(Math.round(gain/paid*1000)/10)})`:''}</b></p>`:'<p class="rcard-label">Noch kein Wert eingetragen</p>';
     const row=({p,r})=>{
       const rate=potRate(S(),p.id,M()),sub=[rate?'Sparplan '+whole(rate.amount)+' im Monat':'ohne Sparplan',r.value===null?'Wert noch nicht eingetragen':'Wert vom '+short(r.valueMonth)].join(' · ');
       return `<li class="row"><span class="dot-mark" style="--c:var(--primary)"></span><button class="row-main" data-action="savings-pot" data-id="${p.id}"><span class="row-title">${esc(p.name)}</span><span class="row-sub">${esc(sub)}</span></button><span class="row-amount">${euro(r.value??r.paid)}${r.gain!==null?`<small class="${r.gain<0?'is-negative':'is-positive'}">${signed(r.gain)}</small>`:'<small>eingezahlt</small>'}</span></li>`;

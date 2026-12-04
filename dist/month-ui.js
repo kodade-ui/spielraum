@@ -113,8 +113,8 @@ export function createMonthUI(ctx){
   // Ab 3.9: Einzelposten unter der Rechnung, jeder einzeln abhakbar.
   function partRows(i,locked){
     const parts=partStatus(i);
-    if(!parts.length)return '';
-    return parts.map(p=>`<li class="row part-row-month ${p.done?'is-done':''}">${p.checkable?`<button class="tick small ${p.done?'on':''}" data-action="${p.done?'month-part-unpay':'month-part-pay'}" data-id="${i.id}" data-key="${esc(p.key)}" aria-label="${esc(i.title+' · '+p.title)}: ${p.done?'Abhaken zurücknehmen':'als bezahlt abhaken, '+euro(p.amount-p.paid)}" ${locked?'disabled':''}></button>`:'<span class="tick small is-static" aria-hidden="true"></span>'}<button class="row-main" data-action="month-item" data-id="${i.id}"><span class="row-title">${esc(p.title)}</span></button><span class="row-amount">${euro(p.amount)}</span></li>`).join('');
+    if(!parts.length||!parts[0].checkable)return '';
+    return parts.map(p=>`<li class="row part-row-month ${p.done?'is-done':''}">${p.checkable?`<button class="tick small ${p.done?'on':''}" data-action="${p.done?'month-part-unpay':'month-part-pay'}" data-id="${i.id}" data-key="${esc(p.key)}" aria-label="${esc(i.title+' · '+p.title)}: ${p.done?'Abhaken zurücknehmen':'als bezahlt abhaken, '+euro(Math.min(p.amount-p.paid,i.open))}" ${locked?'disabled':''}></button>`:'<span class="tick small is-static" aria-hidden="true"></span>'}<button class="row-main" data-action="month-item" data-id="${i.id}"><span class="row-title">${esc(p.title)}</span></button><span class="row-amount">${euro(p.amount)}</span></li>`).join('');
   }
 
   function budgetRow(i){

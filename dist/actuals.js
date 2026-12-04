@@ -10,6 +10,9 @@ export function saveActual(state,draft,id=null){
   n.actualExpenses??=[];
   if(id&&!n.actualExpenses.some(x=>x.id===id))throw Error('Diese Ausgabe wurde inzwischen entfernt.');
   const item={...(id?n.actualExpenses.find(x=>x.id===id):{}),...draft,id:id||uid()};
+  // Ab 3.9: Wird eine Zahlung einem anderen Planposten zugeordnet, gehört sie zu keinem Einzelposten mehr.
+  const before=id?state.actualExpenses.find(x=>x.id===id):null;
+  if(before?.partKey&&(item.planItemId!==before.planItemId||item.planGroupId!==before.planGroupId))delete item.partKey;
   if(id)n.actualExpenses=n.actualExpenses.map(x=>x.id===id?item:x);
   else n.actualExpenses.push(item);
   return validate(n);

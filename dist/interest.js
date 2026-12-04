@@ -46,7 +46,7 @@ export function setPotRate(state,potId,{rate,from}){
   if(!pot)throw Error('Diese Rücklage gibt es nicht mehr.');
   const rates=ratesOf(state,pot).filter(r=>r.from<from);
   const before=rates.at(-1)?.rate||0;
-  if(rate===before&&!(pot.rates||[]).some(r=>r.from>=from))throw Error(rate?'Dieser Zinssatz gilt bereits.':'Für diese Rücklage sind keine Zinsen eingerichtet.');
+  if(rate===before&&!ratesOf(state,pot).some(r=>r.from>=from))throw Error(rate?'Dieser Zinssatz gilt bereits.':'Für diese Rücklage sind keine Zinsen eingerichtet.');
   if(rate||rates.length)rates.push({from,rate});
   if(rates.length)pot.rates=rates;
   else delete pot.rates;

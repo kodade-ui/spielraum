@@ -53,6 +53,8 @@ export function setDepotValue(state,id,month,value){
   if(!Number.isSafeInteger(value)||value<0||value>100000000000)throw Error('Bitte einen Wert von 0 oder mehr eingeben.');
   const n=structuredClone(state),pot=n.pots.find(p=>p.id===id&&isDepot(p));
   if(!pot)throw Error('Dieses Depot gibt es nicht mehr.');
+  const first=pot.checkpoints.map(c=>c.month).sort()[0];
+  if(month<first)throw Error('Das Depot startet erst später. Bitte einen Monat ab dem ersten Bestand wählen.');
   pot.values=[...(pot.values||[]).filter(v=>v.month!==month),{month,value}].sort((a,b)=>a.month.localeCompare(b.month));
   return validate(n);
 }

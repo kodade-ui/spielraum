@@ -216,6 +216,7 @@ export function saveEntryClassification(state,id,{kind,category,planItemId='',po
   if(planItemId&&!projected(n,x.date.slice(0,7)).some(i=>i.id===planItemId&&i.type==='expense'))throw Error('Der Planposten ist in diesem Monat nicht aktiv.');
   if(potId&&!n.pots.some(p=>p.id===potId))throw Error('Dieser Topf fehlt.');
   const linked=planItemId?n.items.find(i=>i.id===planItemId):null;
+  if(x.partKey&&(x.planItemId!==(kind==='expense'?planItemId:'')))delete x.partKey;
   Object.assign(x,{kind,category,planItemId:kind==='expense'?planItemId:'',planGroupId:kind==='expense'&&linked?(linked.groupId||linked.id):'',potId:kind==='transfer'?potId:'',direction});
   if(learn){
     n.importRules??=[];

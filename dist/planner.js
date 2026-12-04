@@ -268,7 +268,9 @@ export function upsertItem(s,draft,id=null,m=currentMonth(),scope='future') {
   if(draft.frequency!=='year')delete draft.annualPayment;
   if(old&&scope==='once'&&old.frequency!=='once'){
     if(!n.skips.includes(id+'@'+m))n.skips.push(id+'@'+m);
-    n.items.push({...draft,id:uid(),groupId:old.groupId||old.id,amount:legacyAnnual(draft)?Math.round(draft.amount/12):draft.amount,frequency:'once',start:m,end:''});
+    const once={...draft,id:uid(),groupId:old.groupId||old.id,amount:legacyAnnual(draft)?Math.round(draft.amount/12):draft.amount,frequency:'once',start:m,end:''};
+    if(once.parts&&once.amount!==draft.amount)delete once.parts;
+    n.items.push(once);
   }
   else if(old&&old.frequency!=='once'&&old.start<m){
     const end=old.end;

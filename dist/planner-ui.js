@@ -249,8 +249,8 @@ function syncParts(form){
     if(sum)sum.textContent='Mit mindestens zwei Einzelposten ergibt deren Summe den Betrag der Rechnung.';
   }
 }
-function partRow(p={title:'',amount:0}){
-  return `<div class="part-row"><input type="hidden" name="partId" value="${esc(p.id||uid())}"><input name="partTitle" maxlength="80" autocomplete="off" placeholder="z. B. DSL" value="${esc(p.title)}" aria-label="Bezeichnung des Einzelpostens"><div class="amount-field"><input name="partAmount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p.amount?fieldMoney(p.amount):''}" aria-label="Betrag des Einzelpostens in Euro"><span>€</span></div><button type="button" class="iconbtn small" data-action="part-remove" aria-label="Einzelposten entfernen">${icon('trash')}</button></div>`;
+function partRow(p={title:'',amount:0},index){
+  return `<div class="part-row"><input type="hidden" name="partId" value="${esc(p.id||(Number.isInteger(index)&&p.title?'#'+index:uid()))}"><input name="partTitle" maxlength="80" autocomplete="off" placeholder="z. B. DSL" value="${esc(p.title)}" aria-label="Bezeichnung des Einzelpostens"><div class="amount-field"><input name="partAmount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p.amount?fieldMoney(p.amount):''}" aria-label="Betrag des Einzelpostens in Euro"><span>€</span></div><button type="button" class="iconbtn small" data-action="part-remove" aria-label="Einzelposten entfernen">${icon('trash')}</button></div>`;
 }
 function draftFromForm(form,strict=true){
   const fd=new FormData(form),title=String(fd.get('title')||'').trim(),parts=readParts(form,strict).filter(p=>p.amount>0||strict),raw=String(fd.get('amount')||''),value=parts.length>1?parts.reduce((n,p)=>n+p.amount,0):raw?money(raw):0;
